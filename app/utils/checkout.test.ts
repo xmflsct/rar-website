@@ -90,6 +90,18 @@ const content = (): CheckoutContent => ({
   shipping_amount: '7'
 })
 
+it('rejects a product-specific pickup date stored in the bag on a global closure', async () => {
+  const pickupOrder: CakeOrder = {
+    ...order,
+    chosen: { ...order.chosen, delivery: { type: 'pickup', date: '2026-12-25' } }
+  }
+
+  await expect(verifyContentful({
+    context: {} as LoaderFunctionArgs['context'],
+    content: { orders: { pickup: [pickupOrder] }, subtotal_amount: '32' }
+  })).rejects.toBe('Pickup date not available')
+})
+
 describe('Full Moon Box checkout validation', () => {
   beforeEach(() => {
     vi.setSystemTime('2026-08-17T12:00:00Z')

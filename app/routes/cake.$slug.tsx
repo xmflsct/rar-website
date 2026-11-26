@@ -6,7 +6,7 @@ import { gql } from 'graphql-request'
 import type { Product, WithContext } from 'schema-dts'
 import CakeView from '~/components/cakeView'
 import Layout from '~/layout'
-import { cacheQuery, Cake, CAKE_DETAILS, DaysClosed } from '~/utils/contentful'
+import { cacheQuery, Cake, CAKE_DETAILS } from '~/utils/contentful'
 import { getAllPages } from '~/utils/kv'
 import { SITE_NAME, absoluteUrl, cleanDescription, seoMeta } from '~/utils/seo'
 import { trackViewProduct } from '~/utils/umami'
@@ -14,24 +14,17 @@ import { trackViewProduct } from '~/utils/umami'
 export const loader = async ({ context, params, request }: LoaderFunctionArgs) => {
   const cakeData = await cacheQuery<{
     cakeCollection: { items: Cake[] }
-    daysClosedCollection: { items: DaysClosed[] }
   }>({
     ttlMinutes: 0,
     context,
     request,
-    variables: { slug: params.slug, end_gte: new Date().toISOString() },
+    variables: { slug: params.slug },
     query: gql`
       ${CAKE_DETAILS}
-      query Cake($preview: Boolean, $slug: String!, $end_gte: DateTime!) {
+      query Cake($preview: Boolean, $slug: String!) {
         cakeCollection(preview: $preview, limit: 1, where: { slug: $slug }) {
           items {
             ...CakeDetails
-          }
-        }
-        daysClosedCollection(preview: $preview, where: { end_gte: $end_gte }) {
-          items {
-            start
-            end
           }
         }
       }
@@ -45,8 +38,7 @@ export const loader = async ({ context, params, request }: LoaderFunctionArgs) =
   const { navs } = await getAllPages(context, request)
   return data({
     navs,
-    cake: cakeData.cakeCollection.items[0],
-    daysClosedCollection: cakeData.daysClosedCollection.items
+    cake: cakeData.cakeCollection.items[0]
   })
 }
 
@@ -98,7 +90,6 @@ const PageCake: React.FC = () => {
   const loaderData = useLoaderData<typeof loader>()
   const navs = loaderData.navs
   const cake = loaderData.cake!
-  const daysClosedCollection = loaderData.daysClosedCollection
 
   // Track product view for Umami analytics
   useEffect(() => {
@@ -117,7 +108,7 @@ const PageCake: React.FC = () => {
   return (
     <Layout
       navs={navs}
-      children={<CakeView cake={cake} daysClosedCollection={daysClosedCollection} />}
+      children={<CakeView cake={cake} />}
     />
   )
 }

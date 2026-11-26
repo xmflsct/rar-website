@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import {
   SHOP_CUTOFF_HOUR,
   SHOP_CLOSED_DAYS,
@@ -8,14 +8,13 @@ import {
   isPastCutoff,
   getMinimumOrderDate,
   isShopOpen,
-  isDateInClosedRange,
+  isPickupUnavailable,
   isValidOrderDate,
-  getClosedWeekdayDates,
   formatDateForDisplay,
   formatDateISO,
   getDateVersionString
 } from './dateHelpers'
-import { addDays } from 'date-fns'
+import { parseISO } from 'date-fns'
 
 describe('dateHelpers', () => {
   describe('Constants', () => {
@@ -88,79 +87,42 @@ describe('dateHelpers', () => {
     })
 
     it('should return true for exceptional open days even if normally closed', () => {
-      const exceptionalDay = new Date(2025, 11, 23) // Dec 23, 2025 is a Tuesday
-      expect(isShopOpen(exceptionalDay, [exceptionalDay])).toBe(true)
+      const exceptionalDay = new Date(2026, 11, 22) // Dec 22, 2026 is a Tuesday
+      expect(isShopOpen(exceptionalDay)).toBe(true)
     })
   })
 
-  describe('isDateInClosedRange', () => {
-    const closedRanges = [
-      { start: '2025-12-24', end: '2025-12-26' }
-    ]
+  describe('pickup date availability', () => {
+    beforeEach(() => vi.setSystemTime('2026-12-20T10:00:00Z'))
+    afterEach(() => vi.useRealTimers())
 
-    it('should return true for date within closed range', () => {
-      const christmasDay = new Date(2025, 11, 25)
-      expect(isDateInClosedRange(christmasDay, closedRanges)).toBe(true)
+    it.each([
+      ['2026-12-22', false],
+      ['2026-12-24', false],
+      ['2026-12-25', true],
+      ['2026-12-26', true],
+      ['2026-12-27', true],
+      ['2026-12-28', true],
+      ['2026-12-29', true],
+      ['2026-12-30', false],
+      ['2026-12-31', true],
+      ['2027-01-01', true],
+      ['2027-01-02', true],
+      ['2027-01-03', false]
+    ])('applies pickup availability for %s', (day, unavailable) => {
+      const date = parseISO(day)
+      expect(isPickupUnavailable(date)).toBe(unavailable)
+      expect(isValidOrderDate(date)).toBe(!unavailable)
     })
 
-    it('should return false for date outside closed range', () => {
-      const normalDay = new Date(2025, 11, 20)
-      expect(isDateInClosedRange(normalDay, closedRanges)).toBe(false)
-    })
+    it.each(['2026-12-18', '2026-12-20', '2026-12-21'])(
+      'rejects %s before the minimum order date',
+      day => expect(isValidOrderDate(parseISO(day))).toBe(false)
+    )
 
-    it('should return false for empty ranges', () => {
-      const anyDay = new Date(2025, 11, 25)
-      expect(isDateInClosedRange(anyDay, [])).toBe(false)
-    })
-  })
-
-  describe('isValidOrderDate', () => {
-    it('should return false for dates in the past', () => {
-      const yesterday = addDays(new Date(), -1)
-      expect(isValidOrderDate(yesterday)).toBe(false)
-    })
-
-    it('should return false for tomorrow (too soon)', () => {
-      const tomorrow = addDays(new Date(), 1)
-      expect(isValidOrderDate(tomorrow)).toBe(false)
-    })
-
-    it('should validate dates that are far enough in the future and on an open day', () => {
-      // Find a Wednesday that's at least 3 days from now
-      let futureDate = addDays(new Date(), 4)
-      while (futureDate.getDay() !== 3) { // Find next Wednesday
-        futureDate = addDays(futureDate, 1)
-      }
-      
-      // This should be valid (far enough in future and shop is open)
-      const result = isValidOrderDate(futureDate)
-      expect(result).toBe(true)
-    })
-
-    it('should return false for closed days even if far in the future', () => {
-      // Find a Monday that's at least 3 days from now
-      let futureMonday = addDays(new Date(), 4)
-      while (futureMonday.getDay() !== 1) { // Find next Monday
-        futureMonday = addDays(futureMonday, 1)
-      }
-      
-      expect(isValidOrderDate(futureMonday)).toBe(false)
-    })
-  })
-
-  describe('getClosedWeekdayDates', () => {
-    it('should return an array of dates', () => {
-      const closedDates = getClosedWeekdayDates()
-      expect(Array.isArray(closedDates)).toBe(true)
-      expect(closedDates.length).toBeGreaterThan(0)
-    })
-
-    it('should only include Mondays and Tuesdays', () => {
-      const closedDates = getClosedWeekdayDates()
-      for (const date of closedDates) {
-        const day = date.getDay()
-        expect([1, 2]).toContain(day)
-      }
+    it('applies the lead time to an exceptional opening after cutoff', () => {
+      vi.setSystemTime('2026-12-20T17:00:00Z')
+      expect(isValidOrderDate(parseISO('2026-12-22'))).toBe(false)
     })
   })
 

@@ -3,7 +3,7 @@ import { data as routeData } from 'react-router'
 import { gql } from 'graphql-request'
 import { Navigation } from '~/layout/navigation'
 import { getCloudflareContext } from './cloudflare'
-import { DaysClosed, graphqlRequest, isPreviewRequest, Page, PAGE_CONTENT_LINKS } from './contentful'
+import { graphqlRequest, isPreviewRequest, Page, PAGE_CONTENT_LINKS } from './contentful'
 
 export let kved: boolean | undefined = undefined
 
@@ -15,7 +15,6 @@ const getAllPages = async (
 ): Promise<{
   navs: Navigation[]
   pages: Page[]
-  daysClosedCollection: DaysClosed[]
 }> => {
   const env = getEnv(context)
   const preview = isPreviewRequest(request)
@@ -23,14 +22,12 @@ const getAllPages = async (
   const fetchPages = async () =>
     await graphqlRequest<{
       pages: { items: Page[] }
-      daysClosedCollection: { items: DaysClosed[] }
     }>({
       context,
       request,
-      variables: { end_gte: new Date().toISOString() },
       query: gql`
         ${PAGE_CONTENT_LINKS}
-        query Pages($preview: Boolean, $end_gte: DateTime!) {
+        query Pages($preview: Boolean) {
           pages: pageCollection(preview: $preview, limit: 6, order: priority_ASC) {
             items {
               sys {
@@ -45,12 +42,6 @@ const getAllPages = async (
               }
             }
           }
-          daysClosedCollection(preview: $preview, where: { end_gte: $end_gte }) {
-            items {
-              start
-              end
-            }
-          }
         }
       `
     })
@@ -63,9 +54,6 @@ const getAllPages = async (
     | {
       pages: {
         items: Page[]
-      }
-      daysClosedCollection: {
-        items: DaysClosed[]
       }
     }
     | null
@@ -88,7 +76,7 @@ const getAllPages = async (
 
   const navs = data.pages.items.map(page => ({ name: page.name, slug: page.slug }))
 
-  return { navs, pages: data.pages.items, daysClosedCollection: data.daysClosedCollection.items }
+  return { navs, pages: data.pages.items }
 }
 
 export { getAllPages }

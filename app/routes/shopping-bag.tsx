@@ -10,14 +10,15 @@ import { Fragment, useContext, useEffect, useRef, useState } from 'react'
 import Button from '~/components/button'
 import ExpandableField from '~/components/expandableField'
 import OrderList from '~/components/orderList'
-import PickDay, { closedDays, invalidDayBefore, isDayValid } from '~/components/pickDay'
+import PickDay from '~/components/pickDay'
 import Select from '~/components/select'
 import Layout from '~/layout'
 import { BagContext, CakeOrder } from '~/states/bag'
 import calShipping from '~/utils/calShipping'
 import checkout from '~/utils/checkout'
-import { DaysClosed, MaxCalendarMonth, Shipping, cacheQuery } from '~/utils/contentful'
+import { MaxCalendarMonth, Shipping, cacheQuery } from '~/utils/contentful'
 import { full } from '~/utils/currency'
+import { getEarliestAvailableMatcher, isPickupUnavailable, isValidOrderDate } from '~/utils/dateHelpers'
 import { getAllPages } from '~/utils/kv'
 import { correctPickup } from '~/utils/pickup'
 import { SITE_NAME, seoMeta } from '~/utils/seo'
@@ -27,14 +28,12 @@ export const loader = async ({ context, request }: LoaderFunctionArgs) => {
   const loaderData = await cacheQuery<{
     shippingCollection: { items: Shipping[] }
     maxCalendarMonthCollection: { items: MaxCalendarMonth[] }
-    daysClosedCollection: { items: DaysClosed[] }
   }>({
     context,
     request,
     ttlMinutes: 0,
-    variables: { end_gte: new Date().toISOString() },
     query: gql`
-      query Shipping($preview: Boolean, $end_gte: DateTime!) {
+      query Shipping($preview: Boolean) {
         shippingCollection(preview: $preview, limit: 1, where: { year: 2023 }) {
           items {
             rates
@@ -45,12 +44,6 @@ export const loader = async ({ context, request }: LoaderFunctionArgs) => {
             month
           }
         }
-        daysClosedCollection(preview: $preview, where: { end_gte: $end_gte }) {
-          items {
-            start
-            end
-          }
-        }
       }
     `
   })
@@ -59,8 +52,7 @@ export const loader = async ({ context, request }: LoaderFunctionArgs) => {
   return data({
     navs,
     shippingRates: loaderData.shippingCollection.items[0]!.rates,
-    maxCalendarMonth: loaderData.maxCalendarMonthCollection.items[0]!.month,
-    daysClosedCollection: loaderData.daysClosedCollection.items
+    maxCalendarMonth: loaderData.maxCalendarMonthCollection.items[0]!.month
   })
 }
 
@@ -68,7 +60,10 @@ export const action = async ({ context, request }: ActionFunctionArgs) => {
   const formData = await request.formData()
   const formDataObject = Object.fromEntries(formData)
 
-  if (typeof formDataObject.pickup_date === 'string' && !isDayValid({ date: new Date(formDataObject.pickup_date) })) {
+  if (
+    typeof formDataObject.pickup_date === 'string' &&
+    !isValidOrderDate(new Date(formDataObject.pickup_date))
+  ) {
     return { error: 'Please select a new date', type: 'date' }
   }
 
@@ -110,8 +105,7 @@ export const meta: MetaFunction = () => [
 ]
 
 const ShoppingBag = () => {
-  const { navs, shippingRates, maxCalendarMonth, daysClosedCollection } =
-    useLoaderData<typeof loader>()
+  const { navs, shippingRates, maxCalendarMonth } = useLoaderData<typeof loader>()
   const navigation = useNavigation()
   const { cakeOrders } = useContext(BagContext)
   const [paperBag, setPaperBag] = useState(true)
@@ -268,8 +262,8 @@ const ShoppingBag = () => {
                             )
                           }
                           disabled={[
-                            ...closedDays(daysClosedCollection),
-                            invalidDayBefore(),
+                            isPickupUnavailable,
+                            getEarliestAvailableMatcher(),
                             ...orders.pickup.map(order => {
                               const dates = correctPickup(order)
 

@@ -7,7 +7,6 @@ import {
   CakesGroup,
   CommonImage,
   CommonRichText,
-  DaysClosed,
   InternalAssetsGrid
 } from '~/utils/contentful'
 import { full } from '~/utils/currency'
@@ -16,12 +15,10 @@ import Image from './image'
 
 const richTextOptions = ({
   links,
-  assetWidth,
-  daysClosedCollection
+  assetWidth
 }: {
   links: any
   assetWidth?: number
-  daysClosedCollection: DaysClosed[]
 }): Options => {
   const assetMap = new Map()
   if (links?.assets?.block) {
@@ -76,7 +73,7 @@ const richTextOptions = ({
             return (
               <div
                 className='not-prose border-t border-b py-4 my-8'
-                children={<CakeView cake={cake} daysClosedCollection={daysClosedCollection} />}
+                children={<CakeView cake={cake} />}
               />
             )
           case 'CakesGroup':
@@ -87,7 +84,6 @@ const richTextOptions = ({
                 <RichText
                   content={cakesGroup.description}
                   className='mb-4'
-                  daysClosedCollection={daysClosedCollection}
                 />
                 <div className='grid grid-cols-2 lg:grid-cols-3 gap-4'>
                   {cakesGroup.cakesCollection?.items?.map(cake => {
@@ -209,10 +205,9 @@ type Props = {
   content?: CommonRichText
   className?: string
   assetWidth?: number
-  daysClosedCollection: DaysClosed[]
 }
 
-const RichText: React.FC<Props> = ({ content, className, assetWidth, daysClosedCollection }) => {
+const RichText: React.FC<Props> = ({ content, className, assetWidth }) => {
   if (!content?.json) return null
 
   return (
@@ -237,7 +232,7 @@ const RichText: React.FC<Props> = ({ content, className, assetWidth, daysClosedC
       `}
       children={documentToReactComponents(
         content.json,
-        richTextOptions({ links: content.links, assetWidth, daysClosedCollection })
+        richTextOptions({ links: content.links, assetWidth })
       )}
     />
   )

@@ -1,6 +1,6 @@
 import classNames from 'classnames'
 import { format, parseISO } from 'date-fns'
-import { Cake, DaysClosed } from '~/utils/contentful'
+import { Cake } from '~/utils/contentful'
 import { full } from '~/utils/currency'
 import { correctPickup } from '~/utils/pickup'
 import Button from './button'
@@ -10,7 +10,6 @@ import RichText from './richText'
 
 type Props = {
   cake: Cake
-  daysClosedCollection: DaysClosed[]
 }
 
 export const PickupNotAvailable = ({
@@ -46,7 +45,7 @@ export const PickupNotAvailable = ({
   }
 }
 
-const CakeView: React.FC<Props> = ({ cake, daysClosedCollection }) => {
+const CakeView: React.FC<Props> = ({ cake }) => {
   const typePrice = (type: 'A' | 'B' | 'C') => {
     const price = cake[`type${type}Price`]
     const unit = cake[`type${type}Unit`]
@@ -88,7 +87,7 @@ const CakeView: React.FC<Props> = ({ cake, daysClosedCollection }) => {
         ) : (
           <div className='text-3xl line-through'>{cake.name}</div>
         )}
-        <RichText content={cake.description} daysClosedCollection={daysClosedCollection} />
+        <RichText content={cake.description} />
         <ul className='flex-1 text-right'>
           {typePrice('A')}
           {typePrice('B')}
@@ -99,13 +98,12 @@ const CakeView: React.FC<Props> = ({ cake, daysClosedCollection }) => {
             <RichText
               className='prose-sm'
               content={cake.additionalInformation}
-              daysClosedCollection={daysClosedCollection}
             />
           </div>
         )}
         {cake.available ? (
           <>
-            <CakeOrder cake={cake} daysClosedCollection={daysClosedCollection} />
+            <CakeOrder cake={cake} />
             <PickupNotAvailable cake={cake} />
           </>
         ) : (

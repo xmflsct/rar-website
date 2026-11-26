@@ -12,19 +12,18 @@ import {
 import { useContext, useEffect, useRef, useState } from 'react'
 import { DayPickerProps } from 'react-day-picker'
 import { BagContext } from '~/states/bag'
-import { Cake, DaysClosed, DeliveryCustomization } from '~/utils/contentful'
-import { getMinimumOrderDate } from '~/utils/dateHelpers'
+import { Cake, DeliveryCustomization } from '~/utils/contentful'
+import { getMinimumOrderDate, isPickupClosed, isPickupUnavailable, isShopOpen } from '~/utils/dateHelpers'
 import Button from './button'
-import PickDay, { closedDays } from './pickDay'
+import PickDay from './pickDay'
 import Select from './select'
 import { trackAddToCart } from '~/utils/umami'
 
 type Props = {
   cake: Cake
-  daysClosedCollection: DaysClosed[]
 }
 
-const CakeOrder: React.FC<Props> = ({ cake, daysClosedCollection }) => {
+const CakeOrder: React.FC<Props> = ({ cake }) => {
   const { cakeAdd } = useContext(BagContext)
 
   const [unit, setUnit] = useState<'A' | 'B' | 'C' | undefined>(undefined)
@@ -127,11 +126,9 @@ const CakeOrder: React.FC<Props> = ({ cake, daysClosedCollection }) => {
           endMonth: endingDate,
           numberOfMonths,
           disabled: [
-            ...(!Array.isArray(availability) || !availability.map(a => a.date).length
-              ? closedDays(daysClosedCollection)
-              : []),
             ...(Array.isArray(availability)
               ? [
+                  ...(delivery === 'pickup' ? [isPickupClosed] : []),
                   (date: Date) =>
                     availability.filter(
                       a =>
@@ -140,6 +137,7 @@ const CakeOrder: React.FC<Props> = ({ cake, daysClosedCollection }) => {
                     ).length <= 0
                 ]
               : [
+                  delivery === 'pickup' ? isPickupUnavailable : (date: Date) => !isShopOpen(date),
                   { before: isAfter(maxLimit, startingDate) ? maxLimit : startingDate },
                   { after: endingDate }
                 ])

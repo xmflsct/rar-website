@@ -7,7 +7,7 @@ import { CakeOrder } from '~/states/bag'
 import calShipping from './calShipping'
 import { Cake, graphqlRequest, isPreviewRequest, requiredEnvValue, Shipping } from './contentful'
 import { getCloudflareContext } from './cloudflare'
-import { formatDateForDisplay } from './dateHelpers'
+import { formatDateForDisplay, isPickupClosed } from './dateHelpers'
 import { correctPickup } from './pickup'
 import { getReadableDeliveryDate } from './readableDeliveryDate'
 import { getStripeHeaders } from './stripeHeaders'
@@ -70,6 +70,13 @@ export const verifyContentful = async ({
 }): Promise<ShippingOptions | null> => {
   if ((!orders.pickup?.length && !orders.shipping?.length) || !subtotal_amount) {
     throw 'Submitted checkout content error'
+  }
+
+  if (orders.pickup?.some(order => {
+    const date = order.chosen.delivery?.date
+    return date && isPickupClosed(parseISO(date))
+  })) {
+    throw 'Pickup date not available'
   }
 
   const flatOrders = [...(orders.pickup || []), ...(orders.shipping || [])]
