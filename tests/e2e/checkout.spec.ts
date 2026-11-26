@@ -10,141 +10,78 @@ import {
   openAdminOrders
 } from './fixtures'
 
-/**
- * Helper to complete the Stripe payment form
- * Stripe Checkout has inputs directly in the DOM (not iframes)
- */
 async function completeStripePayment(
   page: Page,
   options: { withShipping?: boolean } = {}
 ) {
-  // Wait for Stripe checkout to load
-  await page.waitForURL(/checkout\.stripe\.com/, { timeout: 60000 })
-  
-  // Wait for the page to load - use domcontentloaded since Stripe keeps connections open
-  await page.waitForLoadState('domcontentloaded')
-  await page.waitForTimeout(2000)
+  await page.waitForURL(
+    url => url.hostname === 'checkout.stripe.com' && /\/pay\/cs_test_/.test(url.pathname),
+    { waitUntil: 'domcontentloaded', timeout: 60_000 }
+  )
 
-  // Fill email - Stripe checkout uses input#email
-  const emailInput = page.locator('input#email')
-  await emailInput.fill(TEST_EMAIL)
+  // Stripe serves the payment form either directly or inside a secure iframe.
+  const formFrame = page.locator('iframe[title="Secure embedded form frame"]')
+  const email = { name: 'Email', exact: true }
+  await expect(formFrame.or(page.getByRole('textbox', email)).filter({ visible: true }).first())
+    .toBeVisible({ timeout: 30_000 })
+  const form = await formFrame.isVisible() ? formFrame.contentFrame() : page
 
-  // Fill phone number if visible
-  const phoneInput = page.locator('input[type="tel"]').first()
-  if (await phoneInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await phoneInput.fill(TEST_PHONE)
-  }
+  await form.getByRole('textbox', email).fill(TEST_EMAIL, { timeout: 30_000 })
 
-  // Fill shipping address if required
   if (options.withShipping) {
-    // Allow time for shipping section to render
-    await page.waitForTimeout(1000)
-    
-    // Click "Enter address manually" button if it exists to expand the form
-    const manualAddressButton = page.locator('button:has-text("Enter address manually")')
-    if (await manualAddressButton.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await manualAddressButton.click()
-      await page.waitForTimeout(1000)
-    }
-    
-    // Fill shipping name (use exact Stripe selector)
-    const nameInput = page.locator('input#shippingName')
-    await nameInput.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {})
-    if (await nameInput.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await nameInput.fill(TEST_SHIPPING_ADDRESS.name)
-    }
-    
-    // Fill shipping address line 1 (use exact Stripe selector)
-    const addressInput = page.locator('input#shippingAddressLine1')
-    await addressInput.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
-    if (await addressInput.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await addressInput.fill(TEST_SHIPPING_ADDRESS.addressLine1)
-      await page.waitForTimeout(300) // Allow address autocomplete to dismiss
-    }
-    
-    // Fill city (use exact Stripe selector)
-    const cityInput = page.locator('input#shippingLocality')
-    if (await cityInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await cityInput.fill(TEST_SHIPPING_ADDRESS.city)
-    }
-    
-    // Fill postal code (use exact Stripe selector)
-    const postalInput = page.locator('input#shippingPostalCode')
-    if (await postalInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await postalInput.fill(TEST_SHIPPING_ADDRESS.postalCode)
-    }
-    
-    await page.waitForTimeout(500)
+    const manualAddress = form.getByRole('button', { name: 'Enter address manually' })
+    if (await manualAddress.isVisible()) await manualAddress.click()
+
+    await form.locator('#shippingName, #shippingAddress-nameInput').fill(TEST_SHIPPING_ADDRESS.name)
+    const address = form.locator('#shippingAddressLine1, #shippingAddress-addressLine1Input')
+    await address.fill(TEST_SHIPPING_ADDRESS.addressLine1)
+    await address.press('Tab')
+    await form.locator('#shippingLocality, #shippingAddress-localityInput').fill(TEST_SHIPPING_ADDRESS.city)
+    await form.locator('#shippingPostalCode, #shippingAddress-postalCodeInput').fill(TEST_SHIPPING_ADDRESS.postalCode)
   }
 
-  // Select Card payment method - try multiple approaches
-  // First scroll down to make the payment methods visible
-  await page.evaluate(() => window.scrollBy(0, 300))
-  await page.waitForTimeout(500)
-  
-  // Try to click the Card payment option using different methods
-  // Method 1: Click the Card radio input via JavaScript (most reliable)
-  await page.evaluate(() => {
-    const cardRadio = document.querySelector('input#payment-method-accordion-item-title-card') as HTMLInputElement
-    if (cardRadio) {
-      cardRadio.checked = true
-      cardRadio.dispatchEvent(new Event('change', { bubbles: true }))
-      cardRadio.click()
-    }
-  })
-  await page.waitForTimeout(500)
-  
-  // Method 2: Also click the visible Card label/button area
-  const cardLabel = page.locator('#payment-method-label-card, [data-testid="card-accordion-item-button"]').first()
-  if (await cardLabel.isVisible({ timeout: 1000 }).catch(() => false)) {
-    await cardLabel.click({ force: true })
-  }
-  await page.waitForTimeout(1000)
-
-  // Wait for card fields to appear and fill them
-  // These inputs are directly in the DOM on Stripe Checkout
-  const cardNumberInput = page.locator('input#cardNumber')
-  await cardNumberInput.waitFor({ state: 'visible', timeout: 10000 })
-  await cardNumberInput.fill(STRIPE_TEST_CARD.number)
-
-  // Fill expiry
-  const expiryInput = page.locator('input#cardExpiry')
-  await expiryInput.fill(STRIPE_TEST_CARD.expiry)
-
-  // Fill CVC
-  const cvcInput = page.locator('input#cardCvc')
-  await cvcInput.fill(STRIPE_TEST_CARD.cvc)
-
-  // Fill cardholder name if visible
-  const billingNameInput = page.locator('input#billingName')
-  if (await billingNameInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await billingNameInput.fill(TEST_SHIPPING_ADDRESS.name)
+  const phoneCountry = form.getByRole('combobox', { name: 'Country or region for phone number' })
+  const phone = form.locator('input[type="tel"], input[name="phone"]').filter({ visible: true }).first()
+  if (await phoneCountry.isVisible()) {
+    await phoneCountry.selectOption('NL')
+    await phone.fill(TEST_PHONE.replace('+31', '0'))
+  } else if (await phone.isVisible()) {
+    await phone.fill(TEST_PHONE)
   }
 
-  // Keep Stripe's card validation deterministic across runner locales.
-  const billingCountrySelect = page
-    .locator('select#billingCountry, select[name="billingCountry"], select[name="billingAddressCountry"]')
-    .first()
-  if (await billingCountrySelect.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await billingCountrySelect.selectOption('US')
+  const cardNumber = form.locator('input[autocomplete="cc-number"], input#cardNumber')
+  const cardMethod = form.getByRole('button', { name: 'Card', exact: true })
+    .or(form.getByTestId('card-accordion-item'))
+  await expect(cardNumber.or(cardMethod).filter({ visible: true }).first()).toBeVisible()
+  if (!(await cardNumber.isVisible())) await cardMethod.filter({ visible: true }).first().click()
+
+  await cardNumber.fill(STRIPE_TEST_CARD.number)
+  await form.locator('input[autocomplete="cc-exp"], input#cardExpiry').fill(STRIPE_TEST_CARD.expiry)
+  await form.locator('input[autocomplete="cc-csc"], input#cardCvc').fill(STRIPE_TEST_CARD.cvc)
+
+  const billingName = form.locator('input[autocomplete="cc-name"], input#billingName')
+  if (await billingName.isVisible()) await billingName.fill(TEST_SHIPPING_ADDRESS.name)
+
+  const billingInformation = form.getByRole('group', { name: 'Billing information' })
+  const billingCountry = billingInformation.getByRole('combobox', { name: 'Country', exact: true })
+    .or(form.locator('select#billingCountry, select[name="billingCountry"], select[name="billingAddressCountry"]'))
+    .filter({ visible: true }).first()
+  const billingPostalCode = billingInformation.getByRole('textbox', { name: /^(postal|ZIP) code$/i })
+    .or(form.locator('input#billingPostalCode, input[name="billingPostalCode"], input[name="billingAddressPostalCode"]'))
+    .filter({ visible: true }).first()
+  const hasBillingCountry = await billingCountry.isVisible()
+  if (hasBillingCountry) await billingCountry.selectOption('NL')
+  if (await billingPostalCode.isVisible()) {
+    await billingPostalCode.fill(hasBillingCountry ? TEST_SHIPPING_ADDRESS.postalCode : '12345')
   }
 
-  // Fill billing postal code (ZIP) if visible - Stripe may require this for card validation
-  // The input may have various names depending on the Stripe checkout version
-  const billingPostalInput = page
-    .locator('input#billingPostalCode, input[name="billingPostalCode"], input[name="billingAddressPostalCode"]')
-    .first()
-  if (await billingPostalInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await billingPostalInput.fill('12345')
-  }
-
-  // Click pay button
-  await page.waitForTimeout(500)
-  const payButton = page.locator('button.SubmitButton')
+  // Use the visible submit control independently of Stripe's button text or CSS classes.
+  const payButton = form.locator('button[type="submit"]:visible')
+  await expect(payButton).toHaveCount(1)
+  await expect(payButton).toBeEnabled()
   await payButton.click()
 
-  // Wait for redirect back to thank-you page
-  await page.waitForURL(/thank-you\/id\//, { timeout: 90000 })
+  await page.waitForURL(/thank-you\/id\//, { waitUntil: 'domcontentloaded', timeout: 90_000 })
   const sessionId = new URL(page.url()).pathname.split('/').at(-1)
   if (!sessionId?.startsWith('cs_')) throw new Error('Checkout did not return a session ID')
   if (process.env.ADMIN_ORDERS_SESSION_FILE) {
