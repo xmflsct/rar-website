@@ -14,7 +14,7 @@ export const MIN_LEAD_TIME_BEFORE_CUTOFF = 2
 export const MIN_LEAD_TIME_AFTER_CUTOFF = 3
 
 /** Exceptional days when the shop is open despite being on a normally closed day */
-export const EXCEPTIONAL_OPEN_DAYS: Date[] = [new Date(2026, 11, 22)]
+export const EXCEPTIONAL_OPEN_DAYS: Date[] = [new Date(2026, 11, 22), new Date(2026, 11, 29)]
 
 const PICKUP_CLOSED_DATES = [
   new Date(2026, 11, 25),
